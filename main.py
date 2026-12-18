@@ -630,8 +630,10 @@ def _open_smtp_session(
     max_attempts=3,
 ):
     """Connect to Gmail SMTP, run EHLO, STARTTLS, and post-TLS EHLO with transient retries."""
+    if max_attempts < 1:
+        raise ValueError("max_attempts must be at least 1.")
+
     context = ssl.create_default_context()
-    last_error = None
 
     for attempt in range(1, max_attempts + 1):
         server = None
@@ -683,21 +685,21 @@ def _open_smtp_session(
         except TRANSIENT_NETWORK_EXCEPTIONS as error:
             _close_smtp_quietly(server)
             error.smtp_stage = stage
-            last_error = error
             print(
                 f"[SMTP - {stage}] Temporary network failure on attempt "
                 f"{attempt}/{max_attempts} ({type(error).__name__}): {error}"
             )
-            if attempt < max_attempts:
-                delay = 2 * attempt
-                print(f"[SMTP] Retrying connection in {delay}s...")
-                time.sleep(delay)
+            if attempt == max_attempts:
+                raise
+            delay = 2 * attempt
+            print(f"[SMTP] Retrying connection in {delay}s...")
+            time.sleep(delay)
         except smtplib.SMTPException as error:
             _close_smtp_quietly(server)
             error.smtp_stage = stage
             raise
 
-    raise last_error
+    raise RuntimeError("SMTP connection failed without an exception.")
 
 
 def _authenticate_smtp(server, sender_email, app_password):
